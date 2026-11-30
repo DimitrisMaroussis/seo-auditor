@@ -84,7 +84,6 @@ export interface SiteChecks {
   indexabilityConflicts: { url: string; conflicts: string[] }[];
   blockedPages?: { url: string; vendor: string }[];
   brokenInternalLinks: { url: string; status: number | null; error?: string; sources: string[] }[];
-  redirectingInternalLinks: { url: string; finalUrl: string; hops: number; sources: string[] }[];
   // Added with the external link and image checks; absent in older saved reports.
   brokenExternalLinks?: LinkFinding[];
   unverifiedExternalLinks?: LinkFinding[];

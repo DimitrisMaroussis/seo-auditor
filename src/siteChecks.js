@@ -89,7 +89,6 @@ async function runSiteChecks(pages, ctx = {}) {
         indexabilityConflicts: [],
         blockedPages: pages.filter(p => p.blocked).map(p => ({ url: p.requestedUrl, vendor: p.blocked.vendor })),
         brokenInternalLinks: [],
-        redirectingInternalLinks: [],
         brokenExternalLinks: [],
         unverifiedExternalLinks: [],
         invalidEmailDomains: [],
@@ -199,8 +198,6 @@ async function runSiteChecks(pages, ctx = {}) {
             } else if (r.status >= 400) {
                 report.brokenInternalLinks.push({ url: link, status: r.status, sources });
                 note(brokenLinksOn, from, `${link} (HTTP ${r.status})`);
-            } else if (r.redirectChain?.length) {
-                report.redirectingInternalLinks.push({ url: link, finalUrl: r.finalUrl, hops: r.redirectChain.length, sources });
             }
         });
     }

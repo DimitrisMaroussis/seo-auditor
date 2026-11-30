@@ -110,10 +110,6 @@ function printSummary(report) {
     if (site.linkCheck.skipped) console.log("\nBroken internal links: not checked (--no-link-check)");
     else section(`Broken internal links (of ${site.linkCheck.checked} checked)`, site.brokenInternalLinks,
         l => `${l.url} → ${l.status ?? l.error} (linked from ${l.sources.length} page(s))`);
-    if (!site.linkCheck.skipped) {
-        section("Internal links that redirect", site.redirectingInternalLinks,
-            l => `${l.url} → ${l.finalUrl} (linked from ${l.sources.length} page(s))`);
-    }
     if (site.linkCheck.externalSkipped) console.log("\nExternal links: not checked (--no-external-check)");
     else {
         section(`Broken external links (of ${site.linkCheck.externalChecked} checked)`, site.brokenExternalLinks,

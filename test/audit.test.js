@@ -196,7 +196,6 @@ test("full audit from the root URL: discovers sitemaps via robots.txt and audits
     assert.ok(broken.includes(site.url("/missing-page")));
     assert.ok(broken.includes(site.url("/quote")), "relative link resolved against /car is broken");
     assert.ok(!broken.includes(site.url("/home")));
-    assert.ok(s.redirectingInternalLinks.some(l => l.url === site.url("/old")));
     assert.equal(s.brokenInternalLinks.find(l => l.url === site.url("/missing-page")).sources[0], site.url("/"));
 });
 

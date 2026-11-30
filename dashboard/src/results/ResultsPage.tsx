@@ -387,9 +387,7 @@ function SiteChecks({ report, root }: { report: AuditReport; root: string }) {
     { key: "dupTitles", title: s.dupTitles, severity: "warning", count: site.duplicateTitles.length, body: linkList(site.duplicateTitles.map(g => (
       <li key={g.value}><div className="font-medium">"{g.value}"</div><div className="text-slate-500">{g.urls.map(path).join(", ")}</div></li>))) },
     { key: "dupDescriptions", title: s.dupDescriptions, severity: "warning", count: site.duplicateDescriptions.length, body: linkList(site.duplicateDescriptions.map(g => (
-      <li key={g.value}><div className="font-medium">"{g.value}"</div><div className="text-slate-500">{g.urls.map(path).join(", ")}</div></li>))) },
-    { key: "redirecting", title: s.redirecting, severity: "info", count: site.redirectingInternalLinks.length, body: linkList(site.redirectingInternalLinks.map(l => (
-      <li key={l.url}>{path(l.url)} → {path(l.finalUrl)} <span className="text-slate-500">({t.pagesCount(l.sources.length)})</span></li>))) }
+      <li key={g.value}><div className="font-medium">"{g.value}"</div><div className="text-slate-500">{g.urls.map(path).join(", ")}</div></li>))) }
   ];
   // Checks added later; older reports don't have them, so they only appear when the report ran them.
   const findings = (key: string, title: string, severity: Severity, items: LinkFinding[] | undefined, note?: string) => items && checks.push({
@@ -726,7 +724,6 @@ function pageElements(page: PageResult, site: SiteChecks, root: string, e: Dict[
     new Map((items ?? []).filter(i => here !== null && i.sources.includes(here)).map(i => [i.url, i]));
 
   const brokenInternal = onPage(site.brokenInternalLinks);
-  const redirecting = onPage(site.redirectingInternalLinks);
   const brokenExternal = onPage(site.brokenExternalLinks);
   const refusedExternal = onPage(site.unverifiedExternalLinks);
   const brokenImages = onPage(site.brokenImages);
@@ -735,9 +732,8 @@ function pageElements(page: PageResult, site: SiteChecks, root: string, e: Dict[
   const other = page.otherLinks;
 
   const internalNote = (url: string): ElementNote => {
-    const b = brokenInternal.get(url), r = redirecting.get(url);
+    const b = brokenInternal.get(url);
     return b ? { status: "error", text: b.status ? `HTTP ${b.status}` : b.error ?? e.broken, why: e.why.brokenInternal }
-      : r ? { status: "info", text: <>{e.redirectsTo} {pathOf(r.finalUrl, root)}</>, why: e.why.redirect }
       : check.skipped ? { status: "none", text: e.notChecked } : { status: "pass", text: e.works };
   };
   const externalNote = (url: string): ElementNote => {
