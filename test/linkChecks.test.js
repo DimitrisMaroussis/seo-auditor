@@ -2,12 +2,12 @@
 
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
-const { checkMailto, checkPhone, checkOtherLinks, verdict } = require("../src/linkChecks");
+const { checkMailto, checkPhone, checkOtherLinks, verdict, recheckDnsFailures } = require("../src/linkChecks");
 const { parseSrcset } = require("../src/html");
 const { runPageAudit } = require("../src/audit");
 const { startServer, html } = require("./helpers/mockServer");
 
-const FAST = { timeoutMs: 800, retries: 0, retryDelayMs: 5, concurrency: 3 };
+const FAST = { timeoutMs: 800, retries: 0, retryDelayMs: 5, concurrency: 3, dnsRecheckDelayMs: 0 };
 const PNG = { "Content-Type": "image/png" };
 
 // ---------- validators ----------
@@ -186,4 +186,29 @@ test("external and image checks can be switched off", async () => {
     const codes = report.pages[0].issues.map(i => i.code);
     assert.ok(!codes.includes("IMG_BROKEN") && !codes.includes("EMAIL_DOMAIN_INVALID"));
     assert.ok(codes.includes("MAILTO_INVALID"), "address syntax is still checked without the network");
+});
+
+test("DNS failures get a second chance: missing domains stay broken, the rest are checked again", async () => {
+    const live = await startServer({ "/": { body: "<html></html>" } });
+    try {
+        const dnsFail = { status: null, error: { code: "ENOTFOUND", message: "getaddrinfo ENOTFOUND" } };
+        // .invalid names never resolve, so the second check of flaky.invalid fails again.
+        const urls = ["http://gone.invalid/", "http://flaky.invalid/page", live.url("/"), "http://ok.invalid/"];
+        const first = [dnsFail, dnsFail, dnsFail, { status: 200, error: null }];
+        const asked = [];
+        const resolveHost = async (host) => {
+            asked.push(host);
+            return host === "gone.invalid" ? "missing" : host === "flaky.invalid" ? "exists" : "unknown";
+        };
+        const out = await recheckDnsFailures(urls, first, { ...FAST, resolveHost });
+
+        assert.deepEqual(asked.sort(), ["127.0.0.1", "flaky.invalid", "gone.invalid"], "only failed hosts are looked up");
+        assert.equal(verdict(out[0]).state, "broken", "a domain DNS confirms missing stays broken");
+        assert.equal(out[0].dnsUnverified, undefined);
+        assert.equal(verdict(out[1]).state, "unverified", "a domain that exists but still fails to look up is not called broken");
+        assert.equal(out[2].status, 200, "a lookup that works the second time rescues the link");
+        assert.equal(out[3], first[3], "links that passed are untouched");
+    } finally {
+        await live.close();
+    }
 });

@@ -15,6 +15,7 @@ const DEFAULTS = Object.freeze({
     checkExternalLinks: true,   // HEAD/GET every unique external link; look up email-link domains
     checkImages: true,          // HEAD/GET every unique image (src, srcset, data-src)
     externalConcurrency: 8,     // external links spread over many hosts, so more can run at once
+    dnsRecheckDelayMs: 3000,    // pause before re-checking links whose name lookup failed
     // "exact-host": only the root URL's hostname is internal.
     // "include-subdomains": the root's registrable host and any subdomain of it
     //   (www.example.gr, blog.example.gr, example.gr) are internal.

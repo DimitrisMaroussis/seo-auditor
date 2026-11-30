@@ -704,6 +704,9 @@ function resolveUrl(src: string, base: string | null): string {
   }
 }
 
+// Name-lookup failures the auditor retried and still could not confirm either way.
+const DNS_REASONS = new Set(["ENOTFOUND", "EAI_AGAIN", "EAI_FAIL"]);
+
 /** One check on an element: its outcome, a short result, and for problems why it matters. */
 type ElementNote = { status: Status; text: ReactNode; why?: string };
 type ElementRow = { key: string; kind: string; target: string; href?: string; html?: string; notes: ElementNote[]; status: Status };
@@ -739,7 +742,8 @@ function pageElements(page: PageResult, site: SiteChecks, root: string, e: Dict[
   };
   const externalNote = (url: string): ElementNote => {
     const b = brokenExternal.get(url), r = refusedExternal.get(url);
-    return b ? { status: "error", text: b.reason, why: e.why.brokenExternal }
+    return b ? { status: "error", text: b.reason, why: b.reason === "ENOTFOUND" ? e.why.noDomain : e.why.brokenExternal }
+      : r && DNS_REASONS.has(r.reason) ? { status: "info", text: e.dnsFailed, why: e.why.dnsFailed }
       : r?.reason === "ETIMEDOUT" ? { status: "info", text: e.timedOut, why: e.why.timedOut }
       : r ? { status: "info", text: e.refused, why: e.why.refused }
       : check.externalSkipped !== false ? { status: "none", text: e.notChecked } : { status: "pass", text: e.works };
@@ -788,7 +792,8 @@ function pageElements(page: PageResult, site: SiteChecks, root: string, e: Dict[
   const fileNote = (url: string): ElementNote => {
     seenFiles.add(url);
     const b = brokenImages.get(url), r = refusedImages.get(url);
-    return b ? { status: "error", text: b.reason, why: e.why.brokenImage }
+    return b ? { status: "error", text: b.reason, why: b.reason === "ENOTFOUND" ? e.why.noDomain : e.why.brokenImage }
+      : r && DNS_REASONS.has(r.reason) ? { status: "info", text: e.dnsFailed, why: e.why.dnsFailed }
       : r ? { status: "info", text: e.refused, why: e.why.refused }
       : check.imagesSkipped !== false ? { status: "none", text: e.fileNotChecked } : { status: "pass", text: e.loads };
   };

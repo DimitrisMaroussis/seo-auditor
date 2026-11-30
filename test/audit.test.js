@@ -6,7 +6,7 @@ const { auditPage } = require("../src/auditPage");
 const { runAudit } = require("../src/audit");
 const { startServer, html } = require("./helpers/mockServer");
 
-const FAST = { timeoutMs: 800, retries: 0, retryDelayMs: 5, concurrency: 3 };
+const FAST = { timeoutMs: 800, retries: 0, retryDelayMs: 5, concurrency: 3, dnsRecheckDelayMs: 0 };
 const XML = { "Content-Type": "application/xml" };
 
 let site;

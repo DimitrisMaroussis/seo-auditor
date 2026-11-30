@@ -2,6 +2,7 @@
 
 const dns = require("dns");
 const { fetchUrl } = require("./http");
+const { mapWithConcurrency } = require("./pool");
 
 /*
  * Link and image checks.
@@ -115,6 +116,12 @@ function checkOtherLinks(other, invalid) {
 // Statuses that mean "the site would not answer an automated check", not "the link is broken".
 const UNVERIFIABLE = new Set([401, 403, 429, 999]);
 
+// Name lookups that failed. Windows reports a lookup that timed out the same way
+// as a name that does not exist, so on their own these do not prove a dead link.
+const DNS_FAILURES = new Set(["ENOTFOUND", "EAI_AGAIN", "EAI_FAIL"]);
+
+const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
 /**
  * Check one URL with HEAD, falling back to a headers-only GET whenever HEAD
  * fails, since some servers answer HEAD wrongly. Never throws.
@@ -143,6 +150,7 @@ async function checkUrl(url, cfg, { accept } = {}) {
  * requests silently instead of refusing them.
  */
 function verdict(r, { image = false } = {}) {
+    if (r.dnsUnverified) return { state: "unverified", reason: r.error.code };
     if (r.error && !r.status) {
         if (!image && r.error.code === "ETIMEDOUT") return { state: "unverified", reason: "ETIMEDOUT" };
         return { state: "broken", reason: r.error.code || r.error.message };
@@ -181,4 +189,54 @@ async function checkEmailDomain(domain, { timeoutMs = 5000 } = {}) {
     return "invalid";
 }
 
-module.exports = { checkMailto, checkPhone, checkOtherLinks, checkUrl, verdict, checkEmailDomain, UNVERIFIABLE };
+/**
+ * Whether a hostname exists, asking DNS servers directly rather than the
+ * system's lookup (and its cache). "missing" only on a definite answer that
+ * the name has no address; timeouts and network errors are "unknown".
+ * @returns {Promise<"exists"|"missing"|"unknown">}
+ */
+async function hostExists(host, { timeoutMs = 5000 } = {}) {
+    const resolver = new dns.promises.Resolver({ timeout: timeoutMs, tries: 2 });
+    const missing = (err) => ["ENOTFOUND", "ENODATA", "ENODOMAIN", "NXDOMAIN"].includes(err.code);
+    let answer = "missing";
+    for (const lookup of ["resolve4", "resolve6"]) {
+        try {
+            if ((await resolver[lookup](host)).length) return "exists";
+        } catch (err) {
+            if (!missing(err)) answer = "unknown";
+        }
+    }
+    return answer;
+}
+
+/**
+ * Give URLs whose name lookup failed a second chance. A busy check sends many
+ * lookups at once and a router can drop some, so after a pause each failed
+ * domain is looked up again with DNS directly: a domain that does not exist
+ * keeps its failure; the others are checked again. One that still cannot be
+ * looked up is marked `dnsUnverified` (shown as "couldn't verify", not broken).
+ * @param {string[]} urls
+ * @param {object[]} results  checkUrl() results, same order as urls
+ * @returns {Promise<object[]>} the results with retried ones replaced
+ */
+async function recheckDnsFailures(urls, results, cfg, checkOptions = {}) {
+    const failed = urls.map((_, i) => i).filter(i => !results[i].status && DNS_FAILURES.has(results[i].error?.code));
+    if (!failed.length) return results;
+
+    await sleep(cfg.dnsRecheckDelayMs);
+    const lookup = cfg.resolveHost || hostExists;
+    const hostOf = (i) => new URL(urls[i]).hostname;
+    const hosts = [...new Set(failed.map(hostOf))];
+    const answers = new Map(await Promise.all(hosts.map(async host => [host, await lookup(host, cfg)])));
+
+    const retry = failed.filter(i => answers.get(hostOf(i)) !== "missing");
+    const again = await mapWithConcurrency(retry, 2, i => checkUrl(urls[i], cfg, checkOptions), { signal: cfg.signal });
+    const out = [...results];
+    retry.forEach((i, k) => {
+        const r = again[k];
+        out[i] = !r.status && DNS_FAILURES.has(r.error?.code) ? { ...r, dnsUnverified: true } : r;
+    });
+    return out;
+}
+
+module.exports = { checkMailto, checkPhone, checkOtherLinks, checkUrl, verdict, checkEmailDomain, hostExists, recheckDnsFailures, UNVERIFIABLE };

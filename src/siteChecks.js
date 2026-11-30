@@ -5,7 +5,7 @@ const { mergeConfig } = require("./config");
 const { normalizeUrl } = require("./url");
 const { mapWithConcurrency } = require("./pool");
 const { auditPage } = require("./auditPage");
-const { checkUrl, verdict, checkEmailDomain } = require("./linkChecks");
+const { checkUrl, verdict, checkEmailDomain, recheckDnsFailures } = require("./linkChecks");
 
 const dupKey = (text) => text.replace(/\s+/g, " ").trim().toLowerCase();
 
@@ -210,7 +210,9 @@ async function runSiteChecks(pages, ctx = {}) {
         const linkSources = collect(analysed, p => p.links.external);
         const links = [...linkSources.keys()];
         report.linkCheck.externalChecked = links.length;
-        const results = await mapWithConcurrency(links, cfg.externalConcurrency, link => checkUrl(link, cfg), { signal: cfg.signal });
+        const firstPass = await mapWithConcurrency(links, cfg.externalConcurrency, link => checkUrl(link, cfg), { signal: cfg.signal });
+        if (cfg.signal?.aborted) return report;
+        const results = await recheckDnsFailures(links, firstPass, cfg);
         if (cfg.signal?.aborted) return report;
 
         links.forEach((link, i) => {
@@ -252,8 +254,10 @@ async function runSiteChecks(pages, ctx = {}) {
         const imageSources = collect(analysed, p => p.images.urls);
         const images = [...imageSources.keys()];
         report.linkCheck.imagesChecked = images.length;
-        const results = await mapWithConcurrency(images, cfg.concurrency,
+        const firstPass = await mapWithConcurrency(images, cfg.concurrency,
             image => checkUrl(image, cfg, { accept: IMAGE_ACCEPT }), { signal: cfg.signal });
+        if (cfg.signal?.aborted) return report;
+        const results = await recheckDnsFailures(images, firstPass, cfg, { accept: IMAGE_ACCEPT });
         if (cfg.signal?.aborted) return report;
 
         images.forEach((image, i) => {
